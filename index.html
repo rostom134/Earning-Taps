@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TapSwap Mini App</title>
+    <!-- Tailwind CSS CDN for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the app */
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent; /* Remove tap highlight on mobile */
+            overflow: hidden; /* Prevent scrolling issues */
+        }
+        .section {
+            display: none;
+            height: calc(100vh - 64px); /* Full height minus bottom bar */
+            overflow-y: auto; /* Enable scrolling for content within sections */
+            -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
+        }
+        .section.active {
+            display: block;
+        }
+        .dog-tap-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%; /* Take full height of its parent */
+            cursor: pointer;
+            user-select: none; /* Prevent text selection on tap */
+            -webkit-user-select: none; /* For Safari */
+            -moz-user-select: none; /* For Firefox */
+            -ms-user-select: none; /* For IE/Edge */
+            touch-action: manipulation; /* Improve responsiveness for touch events */
+        }
+        .dog-image {
+            width: 200px;
+            height: 200px;
+            transition: transform 0.1s ease-out;
+        }
+        .dog-image.tapped {
+            transform: scale(0.95);
+        }
+        .energy-bar-container {
+            width: 80%;
+            max-width: 300px;
+            height: 20px;
+            background-color: #333;
+            border-radius: 9999px;
+            overflow: hidden;
+            margin: 0 auto;
+        }
+        .energy-bar-fill {
+            height: 100%;
+            background-color: #4CAF50; /* Green */
+            transition: width 0.1s ease-out;
+        }
+        .bottom-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background-color: #1a1a1a;
+            border-top: 1px solid #333;
+            display: flex;
+            justify-content: space-around;
+            padding: 8px 0;
+            z-index: 1000;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #888;
+            font-size: 0.75rem;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 8px;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        .nav-item.active {
+            color: #fff;
+            background-color: #333;
+        }
+        .nav-item:hover {
+            background-color: #222;
+        }
+        .nav-item-icon {
+            font-size: 1.5rem;
+            margin-bottom: 4px;
+        }
+
+        /* Message box styles */
+        .message-box-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            display: none; /* Hidden by default */
+        }
+        .message-box {
+            background-color: #2c2c2c;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            max-width: 300px;
+            width: 90%;
+            color: #fff;
+        }
+        .message-box-title {
+            font-size: 1.25rem;
+            font-weight: bold;
+            margin-bottom: 16px;
+        }
+        .message-box-content {
+            margin-bottom: 24px;
+        }
+        .message-box-button {
+            background-color: #007bff;
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .message-box-button:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex flex-col">
+
+    <!-- Main Content Area -->
+    <div id="app-content" class="flex-grow p-4 pb-16">
+        <!-- Profile Section -->
+        <div id="profile-section" class="section active flex flex-col items-center justify-center">
+            <h2 class="text-3xl font-bold mb-6">Profile</h2>
+            <div class="bg-gray-800 p-6 rounded-xl shadow-lg w-full max-w-sm">
+                <p class="text-lg mb-2"><span class="font-semibold">Name:</span> <span id="profile-name">Loading...</span></p>
+                <p class="text-lg mb-2"><span class="font-semibold">Joined:</span> <span id="profile-join-date">Loading...</span></p>
+                <p class="text-lg mb-2"><span class="font-semibold">Referrals:</span> <span id="profile-referrals">0</span></p>
+                <p class="text-xl font-bold mt-4">Points: <span id="profile-points" class="text-yellow-400">0</span></p>
+            </div>
+        </div>
+
+        <!-- Tap Section -->
+        <div id="tap-section" class="section flex flex-col items-center justify-center p-4">
+            <h2 class="text-3xl font-bold mb-6">Tap to Earn!</h2>
+            <div class="energy-bar-container mb-6">
+                <div id="energy-bar-fill" class="energy-bar-fill" style="width: 100%;"></div>
+            </div>
+            <p id="energy-text" class="text-lg mb-8">Energy: 100 / 100</p>
+            <div id="dog-tap-area" class="dog-tap-area flex-grow w-full">
+                <!-- Dog image/emoji -->
+                <span class="dog-image text-[150px] md:text-[200px] lg:text-[250px] transform transition-transform duration-100 ease-out active:scale-95">🐶</span>
+            </div>
+            <p class="text-2xl font-bold mt-8">Total Points: <span id="tap-points" class="text-yellow-400">0</span></p>
+        </div>
+
+        <!-- Task Section -->
+        <div id="task-section" class="section flex flex-col items-center p-4">
+            <h2 class="text-3xl font-bold mb-6">Tasks</h2>
+            <div id="tasks-list" class="w-full max-w-md bg-gray-800 p-6 rounded-xl shadow-lg">
+                <!-- Tasks will be rendered here by JavaScript -->
+            </div>
+        </div>
+
+        <!-- Withdraw Section -->
+        <div id="withdraw-section" class="section flex flex-col items-center p-4">
+            <h2 class="text-3xl font-bold mb-6">Withdraw Points</h2>
+            <div class="bg-gray-800 p-6 rounded-xl shadow-lg w-full max-w-md">
+                <p class="text-lg mb-4">Your current points: <span id="withdraw-current-points" class="font-bold text-yellow-400">0</span></p>
+                <h3 class="text-xl font-semibold mb-4">Select Withdrawal Method:</h3>
+                <div class="space-y-4">
+                    <div class="flex items-center bg-gray-700 p-4 rounded-lg">
+                        <input type="radio" id="paypal" name="withdraw_method" value="paypal" class="mr-3">
+                        <label for="paypal" class="text-lg">PayPal</label>
+                    </div>
+                    <div class="flex items-center bg-gray-700 p-4 rounded-lg">
+                        <input type="radio" id="wire_transfer" name="withdraw_method" value="wire_transfer" class="mr-3">
+                        <label for="wire_transfer" class="text-lg">Wire Transfer</label>
+                    </div>
+                    <div class="flex items-center bg-gray-700 p-4 rounded-lg">
+                        <input type="radio" id="crypto" name="withdraw_method" value="crypto" class="mr-3">
+                        <label for="crypto" class="text-lg">Cryptocurrency (USDT)</label>
+                    </div>
+                </div>
+                <button id="withdraw-button" class="mt-8 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl transition-colors">
+                    Withdraw All Points
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation Bar -->
+    <div class="bottom-bar">
+        <div id="nav-profile" class="nav-item active" data-section="profile-section">
+            <span class="nav-item-icon">👤</span>
+            <span>Profile</span>
+        </div>
+        <div id="nav-tap" class="nav-item" data-section="tap-section">
+            <span class="nav-item-icon">👆</span>
+            <span>Tap</span>
+        </div>
+        <div id="nav-task" class="nav-item" data-section="task-section">
+            <span class="nav-item-icon">✅</span>
+            <span>Tasks</span>
+        </div>
+        <div id="nav-withdraw" class="nav-item" data-section="withdraw-section">
+            <span class="nav-item-icon">💸</span>
+            <span>Withdraw</span>
+        </div>
+    </div>
+
+    <!-- Message Box Overlay -->
+    <div id="message-box-overlay" class="message-box-overlay">
+        <div class="message-box">
+            <h3 id="message-box-title" class="message-box-title"></h3>
+            <p id="message-box-content" class="message-box-content"></p>
+            <button id="message-box-button" class="message-box-button">OK</button>
+        </div>
+    </div>
+
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <script>
+        // Global user data object
+        let userData = {
+            name: 'Guest User',
+            joinDate: new Date().toISOString(),
+            referrals: 0,
+            points: 0,
+            energy: 100,
+            maxEnergy: 100,
+            tasks: [
+                { id: 1, name: 'Watch Video 1', points: 1000, completed: false, videoId: 'dQw4w9WgXcQ' },
+                { id: 2, name: 'Watch Video 2', points: 1000, completed: false, videoId: 'y6120QO_xLT' },
+                { id: 3, name: 'Watch Video 3', points: 1000, completed: false, videoId: 'QH2-TGUlwu4' },
+                { id: 4, name: 'Watch Video 4', points: 1000, completed: false, videoId: 'qf8-M0-y2kQ' },
+                { id: 5, name: 'Watch Video 5', points: 1000, completed: false, videoId: 'tgbNymZ7vqY' }
+            ]
+        };
+
+        let energyRefillInterval;
+        const ENERGY_REFILL_RATE = 1; // Energy points per second
+        const ENERGY_REFILL_INTERVAL_MS = 1000; // Milliseconds
+
+        // --- Utility Functions ---
+
+        /**
+         * Displays a custom message box.
+         * @param {string} title - The title of the message box.
+         * @param {string} content - The content message.
+         * @param {function} [callback] - Optional callback function to execute when OK is clicked.
+         */
+        function showMessageBox(title, content, callback) {
+            const overlay = document.getElementById('message-box-overlay');
+            const titleElement = document.getElementById('message-box-title');
+            const contentElement = document.getElementById('message-box-content');
+            const button = document.getElementById('message-box-button');
+
+            titleElement.textContent = title;
+            contentElement.textContent = content;
+            overlay.style.display = 'flex'; // Show the overlay
+
+            button.onclick = () => {
+                overlay.style.display = 'none'; // Hide the overlay
+                if (callback) {
+                    callback();
+                }
+            };
+        }
+
+        // --- Local Storage Functions ---
+
+        /**
+         * Loads user data from local storage.
+         */
+        function loadUserData() {
+            try {
+                const storedData = localStorage.getItem('tapswapUserData');
+                if (storedData) {
+                    const parsedData = JSON.parse(storedData);
+                    // Merge loaded data with default to ensure all keys exist
+                    userData = { ...userData, ...parsedData };
+                    // Ensure tasks array is properly merged, handle new tasks if added
+                    if (parsedData.tasks) {
+                        userData.tasks = userData.tasks.map(defaultTask => {
+                            const storedTask = parsedData.tasks.find(t => t.id === defaultTask.id);
+                            return storedTask ? { ...defaultTask, ...storedTask } : defaultTask;
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error("Failed to load user data from local storage:", e);
+                // Fallback to default data if loading fails
+                localStorage.removeItem('tapswapUserData'); // Clear corrupted data
+            }
+        }
+
+        /**
+         * Saves user data to local storage.
+         */
+        function saveUserData() {
+            try {
+                localStorage.setItem('tapswapUserData', JSON.stringify(userData));
+            } catch (e) {
+                console.error("Failed to save user data to local storage:", e);
+            }
+        }
+
+        // --- UI Update Functions ---
+
+        /**
+         * Updates all UI elements based on current userData.
+         */
+        function updateUI() {
+            // Profile Section
+            document.getElementById('profile-name').textContent = userData.name;
+            document.getElementById('profile-join-date').textContent = new Date(userData.joinDate).toLocaleDateString();
+            document.getElementById('profile-referrals').textContent = userData.referrals;
+            document.getElementById('profile-points').textContent = userData.points.toLocaleString();
+
+            // Tap Section
+            document.getElementById('tap-points').textContent = userData.points.toLocaleString();
+            updateEnergyDisplay();
+
+            // Withdraw Section
+            document.getElementById('withdraw-current-points').textContent = userData.points.toLocaleString();
+
+            // Task Section
+            renderTasks();
+
+            saveUserData(); // Save data after every UI update
+        }
+
+        /**
+         * Updates the energy bar and text display.
+         */
+        function updateEnergyDisplay() {
+            const energyFill = document.getElementById('energy-bar-fill');
+            const energyText = document.getElementById('energy-text');
+            const percentage = (userData.energy / userData.maxEnergy) * 100;
+            energyFill.style.width = `${percentage}%`;
+            energyText.textContent = `Energy: ${userData.energy} / ${userData.maxEnergy}`;
+        }
+
+        // --- Section Navigation ---
+
+        /**
+         * Shows the specified section and hides others.
+         * @param {string} sectionId - The ID of the section to show (e.g., 'profile-section').
+         */
+        function showSection(sectionId) {
+            document.querySelectorAll('.section').forEach(section => {
+                section.classList.remove('active');
+            });
+            document.getElementById(sectionId).classList.add('active');
+
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.dataset.section === sectionId) {
+                    item.classList.add('active');
+                }
+            });
+
+            // Stop energy refill when not on tap section
+            if (sectionId !== 'tap-section') {
+                clearInterval(energyRefillInterval);
+                energyRefillInterval = null;
+            } else {
+                startEnergyRefill(); // Restart if navigating back to tap
+            }
+
+            // Scroll to top of the new section
+            document.getElementById('app-content').scrollTop = 0;
+        }
+
+        // --- Tap Section Logic ---
+
+        /**
+         * Handles the tap event on the dog.
+         */
+        function handleTap() {
+            if (userData.energy > 0) {
+                userData.points += 1; // Add 1 point per tap
+                userData.energy -= 1; // Decrease energy by 1 per tap
+                if (userData.energy < 0) userData.energy = 0; // Cap energy at 0
+
+                // Visual feedback for tap
+                const dogImage = document.querySelector('.dog-image');
+                dogImage.classList.add('tapped');
+                setTimeout(() => {
+                    dogImage.classList.remove('tapped');
+                }, 100);
+
+                updateUI();
+                startEnergyRefill(); // Ensure refill is running
+            } else {
+                showMessageBox('Out of Energy!', 'Your energy is depleted. Wait for it to refill to earn more points.', null);
+            }
+        }
+
+        /**
+         * Starts or ensures the energy refill interval is running.
+         */
+        function startEnergyRefill() {
+            if (energyRefillInterval) {
+                clearInterval(energyRefillInterval); // Clear existing interval to prevent duplicates
+            }
+            energyRefillInterval = setInterval(() => {
+                if (userData.energy < userData.maxEnergy) {
+                    userData.energy += ENERGY_REFILL_RATE;
+                    if (userData.energy > userData.maxEnergy) {
+                        userData.energy = userData.maxEnergy; // Cap energy at max
+                    }
+                    updateEnergyDisplay();
+                    saveUserData(); // Save energy changes
+                } else {
+                    clearInterval(energyRefillInterval); // Stop if full
+                    energyRefillInterval = null;
+                }
+            }, ENERGY_REFILL_INTERVAL_MS);
+        }
+
+        // --- Task Section Logic ---
+
+        /**
+         * Renders the tasks list.
+         */
+        function renderTasks() {
+            const tasksList = document.getElementById('tasks-list');
+            tasksList.innerHTML = ''; // Clear previous tasks
+
+            userData.tasks.forEach(task => {
+                const taskElement = document.createElement('div');
+                taskElement.className = `flex flex-col md:flex-row items-center justify-between bg-gray-700 p-4 rounded-lg mb-3 ${task.completed ? 'opacity-60' : ''}`;
+                taskElement.innerHTML = `
+                    <div class="flex-grow mb-2 md:mb-0">
+                        <p class="text-lg font-semibold">${task.name}</p>
+                        <p class="text-sm text-gray-400">Earn ${task.points} points</p>
+                    </div>
+                    <button data-task-id="${task.id}" class="task-button bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition-colors ${task.completed ? 'opacity-50 cursor-not-allowed' : ''}" ${task.completed ? 'disabled' : ''}>
+                        ${task.completed ? 'Completed' : 'Watch Video'}
+                    </button>
+                `;
+                tasksList.appendChild(taskElement);
+            });
+
+            // Add event listeners to new task buttons
+            document.querySelectorAll('.task-button').forEach(button => {
+                button.addEventListener('click', (event) => {
+                    const taskId = parseInt(event.target.dataset.taskId);
+                    handleTaskCompletion(taskId);
+                });
+            });
+        }
+
+        /**
+         * Handles task completion.
+         * @param {number} taskId - The ID of the completed task.
+         */
+        function handleTaskCompletion(taskId) {
+            const task = userData.tasks.find(t => t.id === taskId);
+            if (task && !task.completed) {
+                // Simulate watching video (e.g., open YouTube in a new tab)
+                window.open(`https://www.youtube.com/watch?v=${task.videoId}`, '_blank');
+
+                // After a simulated watch time, mark as complete and add points
+                // In a real app, you'd verify video completion via an API
+                showMessageBox(
+     
